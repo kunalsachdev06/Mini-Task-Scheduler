@@ -1,3 +1,0 @@
-/api/*  https://task-scheduler-backend-production-c243.up.railway.app/api/:splat  200
-/api/data/*  https://task-scheduler-backend-production-c243.up.railway.app/api/data/:splat  200
-/*  /index.html  200
