@@ -1,21 +1,13 @@
 [build]
-  publish = "frontend"
-  command = "echo 'Static frontend build complete'"
+  publish = "public"
+  command = "npm install --no-save --package-lock=false @netlify/blobs@10.7.13 jose@6.3.1 && node build.mjs"
+  functions = "netlify/functions"
 
 [build.environment]
-  NODE_VERSION = "18"
+  NODE_VERSION = "22"
 
-# Proxy API requests to Render backend
-[[redirects]]
-  from = "/api/*"
-  to = "https://mini-task-scheduler.onrender.com/api/:splat"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+[functions]
+  node_bundler = "esbuild"
 
 [[headers]]
   for = "/*"
@@ -25,9 +17,3 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
 
-[[headers]]
-  for = "/api/*"
-  [headers.values]
-    Access-Control-Allow-Origin = "https://mini-task-scheduler-pro.netlify.app"
-    Access-Control-Allow-Methods = "GET, POST, PUT, DELETE, OPTIONS"
-    Access-Control-Allow-Headers = "Content-Type, Authorization"

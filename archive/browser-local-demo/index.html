@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini Task Scheduler</title><meta name="theme-color" content="#213f35">
+<link rel="stylesheet" href="./style.css"><link rel="manifest" href="./manifest.json"><link rel="icon" href="./icon.svg">
+<header><div class="bar"><img src="./icon.svg" width="38" alt=""><strong>Mini Task Scheduler</strong><button id="alerts" title="Reminders while the app is open">Reminders</button><button id="theme" aria-label="Switch theme">◐</button></div></header>
+<main>
+<section class="hero"><small id="date"></small><h1>Your day</h1><p id="intro"></p>
+<svg viewBox="0 0 500 190" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+<circle cx="344" cy="94" r="68" fill="#ffc473"/>
+<path fill="#82a98d" d="M0 188L123 118 155 126 222 78 254 98 296 87 390 150 500 65V190H0Z"/>
+<path fill="#547d6a" d="M0 190L120 137 218 113 290 142 430 82 500 106V190Z"/>
+<path fill="#345f52" d="M0 190Q168 106 310 170L500 119V190Z"/>
+<path fill="#17362e" d="M60 190Q300 180 500 128V190Z"/>
+<defs><g id="fir" transform="translate(0 0)" fill="#17362e"><path d="M0 0l-10 24h5l-11 20h7l-14 24h19v15h8V68h19L9 44h7L5 24h5Z"/></g></defs>
+<use href="#fir" x="442" y="78"/><use href="#fir" x="476" y="51"/><use href="#fir" x="416" y="101"/>
+<path d="M200 52q9 -1 13 6 3 -8 12 -9m20 -16q7 0 10 5 2 -6 10 -7" stroke="#d9e9ce" fill="none" stroke-width="2"/>
+</svg></section>
+<div class="layout"><section class="panel">
+<div class="row"><h2>Schedule</h2><button class="primary" id="add">＋ New task</button></div>
+<nav id="tabs"><button data-view="All" aria-pressed="true">All tasks</button><button data-view="Today">Today</button><button data-view="Next">Upcoming</button><button data-view="History">History</button></nav>
+<div class="filters"><input id="search" type="search" placeholder="Search tasks…" aria-label="Search tasks"><select id="sort" aria-label="Sort tasks"><option>Deadline</option><option>Priority</option><option>Manual</option></select><select id="period" aria-label="History period" hidden><option value="0">All time</option><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select></div>
+<div id="list"></div><div id="past" hidden><button id="export">Export CSV</button> <button id="clear">Clear history</button></div>
+</section>
+<aside><section class="panel"><h2>Daily progress</h2><div class="progress"><div id="ring"><b id="percent"></b></div><div><strong id="count"></strong><p>tasks complete</p></div></div>
+<small>DEADLINES TODAY</small><div id="heat"></div><div class="row times"><span>12am</span><span>6am</span><span>Noon</span><span>6pm</span></div></section>
+<section class="panel"><h2>Insights</h2><div id="stats"></div><details><summary>How scores work</summary><p>Productivity weights completion by difficulty. Pressure rises as active deadlines get closer, over a seven-day window. Points reward priority and on-time finishes.</p></details></section>
+<p class="local">Saved in this browser only. Keep this page open for reminders. <a href="https://github.com/kunalsachdev06/Mini-Task-Scheduler">Source code ↗</a></p></aside></div>
+</main>
+<dialog id="editor"><form id="form"><div class="row"><h2 id="heading">New task</h2><button type="button" id="close" aria-label="Close">✕</button></div>
+<label>Task title<input name="title" required maxlength="130" pattern=".*\S.*" placeholder="What needs to get done?" autofocus></label>
+<label>Notes<textarea name="notes" maxlength="2000" rows="2"></textarea></label>
+<div class="grid"><label>Deadline<input name="date" type="date" required></label><label>Time<input name="time" type="time" required></label>
+<label>Priority<select name="priority"><option>High</option><option selected>Medium</option><option>Low</option></select></label>
+<label>Category<select name="category"><option>Work</option><option>Study</option><option>Personal</option><option>Health</option><option>Other</option></select></label>
+<label>Difficulty<select name="difficulty"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+<label>Repeat<select name="repeat"><option>Once</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label>
+<label>Mood<select name="mood"><option>Focused</option><option>Excited</option><option>Calm</option><option>Neutral</option><option>Tired</option><option>Stressed</option></select></label>
+<label>Remind me<select name="remind"><option value="0">At deadline</option><option value="5">5 min before</option><option value="15">15 min before</option><option value="60">1 hour before</option><option value="-1">Off</option></select></label></div>
+<div class="row"><button id="remove" type="button">Delete</button><button class="primary" id="submit">Save task</button></div></form></dialog>
+<div id="toast" role="status" hidden></div><script src="./app.js"></script></html>

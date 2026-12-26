@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
   <title>Register - Task Scheduler | Secure Sign Up</title>
-  <meta name="description" content="Create your secure Task Scheduler account with 3-factor authentication">
+  <meta name="description" content="Create your secure Task Scheduler account with phone verification">
   
   <!-- Enhanced Styles -->
   <link rel="stylesheet" href="styles-enhanced.css">
@@ -460,7 +460,7 @@
           <img src="./assets/logo.png" alt="Task Scheduler Logo">
         </div>
         <h1 class="register-title">Create Your Account</h1>
-        <p class="register-subtitle">Join the future of productivity with secure 3-factor authentication</p>
+        <p class="register-subtitle">Join the future of productivity with secure phone verification</p>
         <div class="security-badges">
           <div class="security-badge">
             🛡️ 256-bit Encryption
@@ -469,7 +469,7 @@
             📱 SMS Verification
           </div>
           <div class="security-badge">
-            👤 Face Recognition
+            👤 Camera preview
           </div>
         </div>
       </div>
@@ -589,17 +589,17 @@
           </div>
         </div>
         
-        <!-- Step 3: Face Recognition Setup -->
+        <!-- Step 3: Optional camera preview -->
         <div class="form-section register-step-hidden" id="step3">
           <h2 class="section-title">
             <span class="step-indicator">3</span>
-            Face Recognition Setup
+            Optional camera preview
           </h2>
           
           <div class="camera-section">
             <div class="camera-icon">📷</div>
-            <h3>Set Up Face Recognition</h3>
-            <p>Position your face within the frame and click capture when ready</p>
+            <h3>Preview your photo</h3>
+            <p>This preview stays on your device. You can finish registration without a photo.</p>
             
             <video id="videoElement" autoplay muted class="register-video-hidden"></video>
             <canvas id="canvasElement" class="register-canvas-hidden"></canvas>
@@ -624,7 +624,7 @@
             <button type="button" id="step3Back" class="btn btn-secondary register-btn-back">
               ← Back
             </button>
-            <button type="button" id="step3Next" class="btn btn-primary register-btn-continue" disabled>
+            <button type="button" id="step3Next" class="btn btn-primary register-btn-continue">
               Complete Registration
             </button>
           </div>
@@ -705,93 +705,16 @@
       initializeAuth() {
         // Detect environment
         this.isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-        this.apiBaseUrl = this.isDevelopment 
-          ? 'http://localhost:3000/api'
-          : 'https://task-scheduler-backend-production-c243.up.railway.app/api';
+        this.apiBaseUrl = '/api';
         
         console.log('🔐 Auth system initialized with API:', this.apiBaseUrl);
       }
 
       // Simple API call method
-      async apiCall(endpoint, method = 'GET', data = null) {
-        const config = {
-          method,
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        };
 
-        if (data) {
-          config.body = JSON.stringify(data);
-        }
-
-        try {
-          const response = await fetch(`${this.apiBaseUrl}${endpoint}`, config);
-          const result = await response.json();
-          
-          if (!response.ok) {
-            throw new Error(result.message || 'API call failed');
-          }
-          
-          return result;
-        } catch (error) {
-          console.error('API call failed:', error);
-          // Return demo response for offline mode
-          return { success: false, error: error.message, demo: true };
-        }
-      }
-
-      // Send OTP (with demo fallback) - renamed to avoid conflict
-      async sendOTPToBackend(mobile) {
-        try {
-          // Try backend first
-          const response = await this.apiCall('/auth/send-otp', 'POST', { mobile });
-          
-          if (response.success) {
-            return response;
-          }
-        } catch (error) {
-          console.log('Backend OTP failed, using demo mode');
-        }
-        
-        // Demo mode fallback
-        const demoOTP = Math.floor(100000 + Math.random() * 900000).toString();
-        localStorage.setItem('demoOTP', demoOTP);
-        localStorage.setItem('demoOTPMobile', mobile);
-        
-        return { 
-          success: true, 
-          demo: true,
-          otp: demoOTP,
-          message: `Demo OTP sent to ${mobile}` 
-        };
-      }
-
-      // Verify OTP with Firebase
       async verifyOTP(otp, mobile) {
         try {
-          // Handle test phone number
-          if (this.confirmationResult?.isTestPhone) {
-            if (otp === '123456') {
-              console.log('✅ Test phone OTP verified');
-              
-              // Create Firebase user with email/password
-              const { createUserWithEmailAndPassword } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
-              const userCredential = await createUserWithEmailAndPassword(
-                window.firebaseAuth,
-                this.registrationData.email,
-                this.registrationData.password
-              );
-              
-              this.firebaseUser = userCredential.user;
-              console.log('✅ Firebase user created:', this.firebaseUser.uid);
-              
-              return { success: true, message: 'Test OTP verified successfully' };
-            } else {
-              return { success: false, error: 'Invalid test OTP. Use: 123456' };
-            }
-          }
-          
+
           // Verify real Firebase OTP
           if (!this.confirmationResult) {
             return { success: false, error: 'No OTP sent. Please request OTP first.' };
@@ -801,7 +724,7 @@
           this.firebaseUser = result.user;
           
           console.log('✅ Firebase phone OTP verified successfully');
-          console.log('✅ Firebase user created:', this.firebaseUser.uid);
+
           
           // Link email/password to this phone account
           const { EmailAuthProvider, linkWithCredential } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
@@ -815,7 +738,7 @@
             console.log('✅ Email linked to phone account');
           } catch (linkError) {
             console.warn('⚠️ Could not link email:', linkError.message);
-            // Continue anyway - phone auth is successful
+            return {success:false, error:"Email linking failed. Sign in with your existing account."};
           }
           
           return { success: true, message: 'OTP verified successfully' };
@@ -997,7 +920,7 @@
           // Display mobile number
           document.getElementById('mobileDisplay').textContent = this.registrationData.mobile;
           
-          console.log('📱 Sending Firebase OTP to:', this.registrationData.mobile);
+
           
           // Initialize reCAPTCHA if not already done
           if (!this.recaptchaVerifier) {
@@ -1020,53 +943,13 @@
             document.getElementById('recaptcha-container').style.display = 'block';
           }
           
-          // Check for test phone number
-          const testPhone = '+919876543210';
-          if (this.registrationData.mobile === testPhone) {
-            console.log('🔧 Using test phone number - Demo OTP: 123456');
-            
-            // Show test OTP display
-            const otpDisplay = document.createElement('div');
-            otpDisplay.id = 'demo-otp-display';
-            otpDisplay.style.cssText = `
-              background: #fff3cd;
-              border: 2px solid #ffc107;
-              border-radius: 8px;
-              padding: 15px;
-              margin: 15px 0;
-              text-align: center;
-              font-family: monospace;
-              font-size: 1.2rem;
-              color: #856404;
-              font-weight: bold;
-            `;
-            otpDisplay.innerHTML = `
-              <div style="margin-bottom: 8px;">🔐 <strong>Test Phone OTP</strong></div>
-              <div style="font-size: 2rem; letter-spacing: 4px; margin: 10px 0;">123456</div>
-              <div style="font-size: 0.9rem; color: #666;">
-                Test phone number detected. Use OTP: 123456
-              </div>
-            `;
-            
-            const step2 = document.getElementById('step2');
-            const otpSection = step2.querySelector('.otp-section');
-            if (otpSection && !document.getElementById('demo-otp-display')) {
-              otpSection.appendChild(otpDisplay);
-            }
-            
-            this.otpSent = true;
-            this.confirmationResult = { isTestPhone: true }; // Mark as test
-            this.showSuccess('✅ Test OTP generated! Use code: 123456');
-            return;
-          }
-          
-          // Send real Firebase OTP
+
           const appVerifier = this.recaptchaVerifier;
           const { signInWithPhoneNumber } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
           
           this.confirmationResult = await signInWithPhoneNumber(
             window.firebaseAuth,
-            this.registrationData.mobile,
+            this.registrationData.mobile.replace(/[^+0-9]/g,""),
             appVerifier
           );
           
@@ -1081,7 +964,7 @@
           if (error.code === 'auth/invalid-phone-number') {
             this.showError('Invalid phone number format. Use format: +1234567890');
           } else if (error.code === 'auth/too-many-requests') {
-            this.showError('Too many requests. Please try again later or use test number: +919876543210');
+            this.showError('Too many requests. Please try again later');
           } else if (error.code === 'auth/captcha-check-failed') {
             this.showError('reCAPTCHA verification failed. Please refresh and try again.');
             this.recaptchaVerifier = null;
@@ -1153,8 +1036,8 @@
             console.warn('⚠️ Face API library not loaded');
           }
         } catch (error) {
-          console.warn('⚠️ Face recognition models failed to load, using demo mode:', error.message);
-          // Continue without face recognition - will use demo mode
+          console.warn('⚠️ Face recognition models failed to load, using the next step:', error.message);
+          // Continue without face recognition - will use the next step
         }
       }
       
@@ -1186,51 +1069,19 @@
           if (error.name === 'NotAllowedError') {
             this.showError('Camera access denied. Please allow camera access and try again.');
           } else if (error.name === 'NotFoundError') {
-            this.showError('No camera found. You can continue with demo mode.');
+            this.showError('No camera found. You can continue with the next step.');
             this.enableDemoMode();
           } else {
-            this.showError('Camera not available. Continuing with demo mode.');
+            this.showError('Camera not available. Continuing with the next step.');
             this.enableDemoMode();
           }
         }
       }
       
       enableDemoMode() {
-        // Hide camera controls
-        document.getElementById('cameraControls').style.display = 'none';
-        
-        // Show demo mode button
-        const demoButton = document.createElement('button');
-        demoButton.type = 'button';
-        demoButton.className = 'btn btn-secondary';
-        demoButton.textContent = 'Continue with Demo Mode';
-        demoButton.onclick = () => this.capturePhotoDemo();
-        
-        const cameraSection = document.querySelector('.camera-section');
-        cameraSection.appendChild(demoButton);
-        
-        this.showSuccess('Demo mode enabled. Click continue to proceed.');
-      }
-      
-      capturePhotoDemo() {
-        // Generate a demo face data
-        this.faceData = 'data:image/jpeg;base64,demo_face_data_' + Date.now();
-        
-        // Show success and enable next button
-        this.showSuccess('Demo face data captured successfully!');
         document.getElementById('step3Next').disabled = false;
-        
-        // Hide demo button
-        const demoButton = document.querySelector('.camera-section button');
-        if (demoButton) demoButton.style.display = 'none';
-        
-        // Show demo confirmation
-        const demoInfo = document.createElement('div');
-        demoInfo.style.cssText = 'background: var(--success-bg); color: var(--success-color); padding: var(--space-4); border-radius: var(--radius-lg); margin-top: var(--space-4);';
-        demoInfo.innerHTML = '✅ Demo mode: Face recognition data simulated';
-        document.querySelector('.camera-section').appendChild(demoInfo);
       }
-      
+
       capturePhoto() {
         try {
           const video = document.getElementById('videoElement');
@@ -1301,7 +1152,7 @@
       
       async testBackendConnection() {
         try {
-          const response = await fetch('http://localhost:3000/api/health', {
+          const response = await fetch('/api/health', {
             method: 'GET',
             timeout: 5000
           });
@@ -1315,29 +1166,16 @@
       async handleStep3Next() {
         const button = document.getElementById('step3Next');
         
-        if (!this.faceData) {
-          this.showError('Please capture a face photo before continuing');
-          return;
-        }
+
         
         button.innerHTML = '<span class="loading-spinner"></span> Creating Account...';
         button.disabled = true;
         
         try {
           // Check if Firebase user was created
-          if (!this.firebaseUser) {
-            // If phone OTP was skipped, create user with email/password
-            console.log('📧 Creating Firebase user with email/password');
-            const { createUserWithEmailAndPassword } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
-            const userCredential = await createUserWithEmailAndPassword(
-              window.firebaseAuth,
-              this.registrationData.email,
-              this.registrationData.password
-            );
-            this.firebaseUser = userCredential.user;
-          }
+          if (!this.firebaseUser?.phoneNumber) throw Error('Verify your phone first.');
           
-          console.log('✅ Firebase user:', this.firebaseUser.uid);
+
           
           // Save user profile and face data to Firestore
           const { doc, setDoc } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js');
@@ -1348,19 +1186,20 @@
             firstName: this.registrationData.firstName,
             lastName: this.registrationData.lastName,
             username: this.registrationData.username,
-            mobile: this.registrationData.mobile,
-            faceDescriptor: this.faceData, // Store face descriptor array
+            mobile: this.registrationData.mobile.replace(/[^+0-9]/g,""),
+            
             createdAt: new Date().toISOString(),
-            authMethod: this.confirmationResult?.isTestPhone ? 'test-phone' : 
+            authMethod: 
                        this.confirmationResult ? 'phone' : 'email'
           };
           
-          await setDoc(doc(window.firebaseDb, 'users', this.firebaseUser.uid), userProfile);
+          document.getElementById('videoElement').srcObject?.getTracks().forEach(t=>t.stop());
+          void setDoc(doc(window.firebaseDb, 'users', this.firebaseUser.uid), userProfile).catch(()=>console.warn('Profile sync unavailable'));
           console.log('✅ User profile saved to Firestore');
           
           // Generate JWT token for backend API
           const idToken = await this.firebaseUser.getIdToken();
-          localStorage.setItem('authToken', idToken);
+          localStorage.setItem('authToken', 'signed-in');
           localStorage.setItem('userId', this.firebaseUser.uid);
           localStorage.setItem('userEmail', this.registrationData.email);
           
@@ -1392,34 +1231,7 @@
         }
       }
       
-      async registerInDemoMode(userData) {
-        try {
-          // Store user data locally for demo
-          const demoUser = {
-            ...userData,
-            id: Date.now(),
-            registered: new Date().toISOString(),
-            mode: 'demo'
-          };
-          
-          localStorage.setItem('demoUser', JSON.stringify(demoUser));
-          localStorage.setItem('authToken', 'demo_token_' + Date.now());
-          localStorage.setItem('userSession', JSON.stringify({
-            username: userData.username,
-            email: userData.email,
-            loginTime: new Date().toISOString(),
-            mode: 'demo'
-          }));
-          
-          this.showSuccess('Account created successfully (Demo Mode)! Redirecting to dashboard...');
-          return true;
-        } catch (error) {
-          console.error('Demo registration failed:', error);
-          this.showError('Registration failed. Please try again.');
-          return false;
-        }
-      }
-      
+
       goToStep(step) {
         // Hide all steps
         for (let i = 1; i <= this.maxSteps; i++) {

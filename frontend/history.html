@@ -327,7 +327,7 @@
     <div class="navlinks">
       <a href="dashboard-enhanced.html">📅 Dashboard</a>
       <a href="history.html" class="active">📜 Task History</a>
-      <a href="about.html">ℹ️ About</a>
+      <a href="about.html">ℹ️ About</a><button class="filter-btn" id="signOut">Sign out</button>
       <button id="theme-toggle">🌙</button>
     </div>
   </nav>
@@ -395,72 +395,35 @@
         <div class="history-insights-list">
                     <div class="history-insight-item" class="tooltip" data-tooltip="Hour of day (0-23) when you complete the most tasks">
             <span><strong>Most Productive Hour:</strong></span>
-            <span id="mostProductiveHour">2:00 PM</span>
+            <span id="mostProductiveHour">—</span>
           </div>
           <div class="history-insight-item" class="tooltip" data-tooltip="The mood you select most often when creating tasks">
             <span><strong>Favorite Mood:</strong></span>
-            <span id="favoriteMood">😊 Happy</span>
+            <span id="favoriteMood">—</span>
           </div>
           <div class="history-insight-item" class="tooltip" data-tooltip="Estimated longest consecutive days of productivity (completed tasks ÷ 7)">
             <span><strong>Longest Streak:</strong></span>
-            <span id="longestStreak">7 days</span>
+            <span id="longestStreak">—</span>
           </div>
           <div class="history-insight-item" class="tooltip" data-tooltip="Estimated time saved through better organization (completed tasks × 0.5 hours)">
+            <strong>Estimated time saved</strong><span id="timeSaved">—</span></div>
         </div>
       </div>
     </section>
   </main>
 
-  <script src="auth.js"></script>
   <script src="theme.js"></script>
-  <script src="header.js"></script>
-  <script src="script.js"></script>
-  <!-- Removed broken auth-backend.js reference -->
-  <!-- Load API Configuration -->
-  <script src="api-config.js"></script>
-  
+  <script type="module" src="session.js"></script>
   <script>
-    // History page with backend integration
-    let apiConfig = null;
+    let allTasks = [];
     let currentFilter = 'all';
-    
-    document.addEventListener('DOMContentLoaded', function() {
-      // Initialize API configuration
-      apiConfig = new APIConfig();
-      
-      loadHistory();
-      updateHistoryStats();
-    });
-    
-    // Load history from backend
+    window.startPlanner = () => loadHistory();
     async function loadHistory() {
-      let completedTasks = [];
-      
       try {
-        // Try to get history from backend
-        const response = await fetch(apiConfig.getDataEndpoint('/history'), {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json'
-          }
-        });
-        
-        if (response.ok) {
-          completedTasks = await response.json();
-          console.log('📥 History loaded from backend:', completedTasks.length);
-        } else {
-          throw new Error('Backend history not available');
-        }
-      } catch (error) {
-        console.log('⚠️ Backend history failed, using localStorage');
-        
-        // Fallback to localStorage
-        const localHistory = JSON.parse(localStorage.getItem('taskHistory') || '[]');
-        const tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
-        const localCompleted = tasks.filter(task => task.status === 'completed');
-        
-        completedTasks = [...localHistory, ...localCompleted];
-      }
+        allTasks = await planner.load();
+      } catch(e) { showToast(e.message,'error'); return; }
+      updateHistoryStats();
+      const completedTasks = allTasks.filter(t=>t.completed);
       
       const historyList = document.getElementById('historyList');
       
@@ -479,7 +442,7 @@
         <div class="history-item completed">
           <div class="history-task-title">
             <span>${getMoodEmoji(task.mood)}</span>
-            <span>${task.command}</span>
+            <span>${planner.escape(task.title)}</span>
             <span class="task-completed-status">✅ Completed</span>
           </div>
           <div class="history-details">
@@ -519,7 +482,7 @@
     }
     
     function updateHistoryStats() {
-      const tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+      const tasks = allTasks;
       const completedTasks = tasks.filter(task => task.status === 'completed');
       const totalTasks = tasks.length;
       
@@ -541,12 +504,34 @@
     }
     
     function updateQuickStats(completedTasks) {
-      if (completedTasks.length === 0) return;
+      const chart=document.getElementById('productivityChart');
+      chart.replaceChildren();
+      if (!completedTasks.length) {
+        chart.textContent='Complete tasks to see chart';
+        for(const key of ['longestStreak','timeSaved','favoriteMood','mostProductiveHour']) document.getElementById(key).textContent='—';
+        return;
+      }
+      const dates=new Set(completedTasks.map(t=>new Date(t.completedAt).toDateString()));
+      let longest=0;
+      for (const day of dates) {
+        let length=0,d=new Date(day);
+        while(dates.has(d.toDateString())) {length++; d.setDate(d.getDate()-1);}
+        longest=Math.max(length,longest);
+      }
+      chart.style.cssText='display:grid;grid-template-columns:repeat(7,1fr);align-items:end';
+      const week=Array.from({length:7},(_,i)=>{const day=new Date();day.setDate(day.getDate()-6+i);return day;});
+      const counts=week.map(day=>completedTasks.filter(t=>new Date(t.completedAt).toDateString()===day.toDateString()).length);
+      week.forEach((day,i)=>{
+        const bar=document.createElement('div');
+        bar.textContent=day.toLocaleDateString(undefined,{weekday:'short'})+' '+counts[i];
+        bar.style.cssText='text-align:center;font-size:12px;border-bottom:'+Math.round(85*counts[i]/Math.max(...counts,1))+'px solid #568af3';
+        chart.append(bar);
+      });
       
       // Most productive hour
       const hourCounts = {};
       completedTasks.forEach(task => {
-        const hour = parseInt(task.time.split(':')[0]);
+        const hour = new Date(task.completedAt).getHours();
         hourCounts[hour] = (hourCounts[hour] || 0) + 1;
       });
       const mostProductiveHour = Object.keys(hourCounts).reduce((a, b) => 
@@ -568,7 +553,7 @@
       
       // Longest streak and time saved (simplified calculations)
       document.getElementById('longestStreak').textContent = 
-        Math.max(1, Math.floor(completedTasks.length / 7)) + ' days';
+        longest + ' days';
       document.getElementById('timeSaved').textContent = 
         Math.round(completedTasks.length * 0.5) + ' hours';
     }
@@ -587,16 +572,16 @@
     }
     
     function exportHistory() {
-      const tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+      const tasks = allTasks;
       const completedTasks = tasks.filter(task => task.status === 'completed');
       
       const csvContent = "data:text/csv;charset=utf-8," 
         + "Task,Priority,Mood,Completed Time,Execution Time\n"
         + completedTasks.map(task => 
-          `"${task.command}","${task.priority}","${task.mood}","${formatDate(task.completedAt)}","${task.time}"`
+          `"${task.title.replace(/^[=+@-]/, "'$&").replaceAll('"','""')}","${task.priority}","${task.mood}","${formatDate(task.completedAt)}","${task.time}"`
         ).join("\n");
       
-      const encodedUri = encodeURI(csvContent);
+      const encodedUri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvContent.split('utf-8,')[1]);
       const link = document.createElement("a");
       link.setAttribute("href", encodedUri);
       link.setAttribute("download", "task_history.csv");
@@ -607,12 +592,11 @@
       showToast('History exported successfully!', 'success');
     }
     
-    function clearHistory() {
-      if (confirm('Are you sure you want to clear all task history? This cannot be undone.')) {
-        let tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
-        tasks = tasks.filter(task => task.status !== 'completed');
-        localStorage.setItem('tasks', JSON.stringify(tasks));
-        loadHistory();
+    async function clearHistory() {
+      if (confirm('Clear all completed tasks? This cannot be undone.')) {
+        try { await planner.save(allTasks.filter(t=>!t.completed)); }
+        catch(e) {showToast(e.message,'error'); return;}
+        await loadHistory();
         updateHistoryStats();
         showToast('History cleared', 'info');
       }
@@ -655,3 +639,4 @@
   </script>
 </body>
 </html>
+

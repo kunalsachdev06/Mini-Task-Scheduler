@@ -1,7 +1,7 @@
 // Enhanced Service Worker with Push Notifications
 // Enables offline functionality and background notifications
 
-const CACHE_NAME = 'task-scheduler-v1.1';
+const CACHE_NAME = 'task-scheduler-netlify-v2';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -9,12 +9,12 @@ const urlsToCache = [
   '/register-enhanced.html',
   '/history.html',
   '/styles-enhanced.css',
-  '/app.js',
-  '/script.js',
+  '/session.js', '/firebase-web.js',
+  '/login.html',
   // Only include files that actually exist to avoid install failures
-  '/push-notifications.js',
+  '/test-utils.js',
   '/assets/logo.png',
-  '/assets/logo.svg',
+  '/theme.js',
   '/manifest.webmanifest',
   'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap'
 ];
@@ -64,12 +64,12 @@ self.addEventListener('activate', event => {
 // Fetch event - serve from cache with network fallback
 self.addEventListener('fetch', event => {
   // Skip non-GET requests
-  if (event.request.method !== 'GET') {
+  if (new URL(event.request.url).pathname.startsWith('/api/') || event.request.method !== 'GET') {
     return;
   }
 
   // Skip chrome-extension and other non-http(s) requests
-  if (!event.request.url.startsWith('http')) {
+  if (new URL(event.request.url).origin !== self.location.origin && !event.request.url.startsWith('https://www.gstatic.com/firebasejs/')) {
     return;
   }
 
@@ -455,3 +455,4 @@ async function syncNotifications() {
 }
 
 console.log('🚀 Enhanced Service Worker loaded - Push notifications & offline support enabled!');
+

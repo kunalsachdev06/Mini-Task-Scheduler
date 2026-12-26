@@ -521,8 +521,8 @@
   <!-- Face Recognition Modal -->
   <div class="face-modal" id="face-modal">
     <div class="face-modal-content">
-      <h2>🔒 3-Factor Authentication</h2>
-      <p>Please position your face in the center of the camera for verification</p>
+      <h2>🔒 Sign in</h2>
+      <p>Optional face detection runs on your device. No photos are uploaded.</p>
       
       <div id="face-status" class="face-status detecting" style="display: none;">
         <span id="face-status-text">📷 Initializing camera...</span>
@@ -534,7 +534,7 @@
       </div>
       
       <button class="btn btn-primary" id="skip-face-btn" style="background: var(--bg-tertiary); color: var(--text-primary);">
-        Skip for Now (Not Recommended)
+        Continue without camera
       </button>
     </div>
   </div>
@@ -636,10 +636,12 @@
       
       modal.classList.add('show');
       statusEl.style.display = 'block';
+      if (!confirm('Try optional on-device face detection? Cancel to continue without it.')) return completeLogin(user);
       statusText.textContent = '📷 Initializing camera...';
       
       // Initialize models
       const modelsLoaded = await initializeFaceModels();
+      if (!modal.classList.contains('show')) return;
       if (!modelsLoaded) {
         statusEl.className = 'face-status error';
         statusText.textContent = '❌ Face recognition not available. Click skip to continue.';
@@ -657,6 +659,7 @@
             frameRate: { ideal: 15, max: 30 }
           } 
         });
+        if (!modal.classList.contains('show')) { videoStream.getTracks().forEach(t=>t.stop()); return; }
         video.srcObject = videoStream;
         
         // Wait for video to be ready
@@ -714,7 +717,7 @@
           if (!faceDetected) {
             faceDetected = true;
             statusEl.className = 'face-status success';
-            statusText.textContent = '✅ Face detected! Verifying...';
+            statusText.textContent = '✅ Face detected!';
             
             // Save face descriptor to Firestore
             clearInterval(interval);
@@ -727,32 +730,10 @@
       }, 200); // ~5 FPS (faster detection)
     }
 
-    // Save Face Data
-    async function saveFaceData(descriptor) {
-      try {
-        const descriptorArray = Array.from(descriptor);
-        
-        // Save to Firestore
-        await setDoc(doc(db, 'users', pendingUser.uid), {
-          faceDescriptor: descriptorArray,
-          faceRegistered: true,
-          faceRegisteredAt: new Date().toISOString()
-        }, { merge: true });
-        
-        console.log('✅ Face data saved');
-        
-        // Stop camera
-        if (videoStream) {
-          videoStream.getTracks().forEach(track => track.stop());
-        }
-        
-        // Complete login
-        completeLogin(pendingUser);
-        
-      } catch (error) {
-        console.error('❌ Error saving face data:', error);
-        document.getElementById('face-status-text').textContent = '❌ Error saving data. Please try again.';
-      }
+    // Face detection is an optional local preview, never proof of identity.
+    function saveFaceData() {
+      videoStream?.getTracks().forEach(track=>track.stop());
+      completeLogin(pendingUser);
     }
 
     // Complete Login
@@ -761,12 +742,12 @@
       document.getElementById('face-modal').classList.remove('show');
       
       // Save to localStorage
-      localStorage.setItem('isAuthenticated', 'true');
+      localStorage.setItem('authToken', 'signed-in');
       localStorage.setItem('userId', user.uid);
       if (user.email) localStorage.setItem('userEmail', user.email);
       if (user.phoneNumber) localStorage.setItem('userPhone', user.phoneNumber);
       
-      showMessage('✅ 3-Factor Authentication complete! Redirecting...', 'success');
+      showMessage('✅ Signed in! Redirecting...', 'success');
       setTimeout(() => window.location.href = 'dashboard-enhanced.html', 1500);
     }
 
@@ -817,24 +798,24 @@
         showMessage('🔐 Verifying credentials...', 'info');
 
         console.log('🔐 Attempting login with Firebase Auth...');
-        console.log('📧 Email:', email);
-        console.log('🔑 Password length:', password.length);
+
+
         
         // Firebase Auth will validate credentials
         const result = await signInWithEmailAndPassword(auth, email, password);
         
         console.log('✅ Firebase authentication successful');
-        console.log('👤 User ID:', result.user.uid);
+
         
         // Update Firestore
-        await setDoc(doc(db, 'users', result.user.uid), {
+        void setDoc(doc(db, 'users', result.user.uid), {
           email: result.user.email,
           lastLogin: new Date().toISOString(),
           authMethod: 'email'
-        }, { merge: true });
+        }, { merge: true }).catch(()=>console.warn('Profile sync unavailable'));
 
         // Trigger 3-Factor Authentication (Face Recognition)
-        showMessage('✅ Password verified! Now verifying face...', 'success');
+        showMessage('✅ Password verified! Signed in.', 'success');
         setTimeout(() => showFaceRecognition(result.user), 1000);
 
       } catch (error) {
@@ -883,15 +864,15 @@
         const result = await createUserWithEmailAndPassword(auth, email, password);
         
         // Create user profile in Firestore
-        await setDoc(doc(db, 'users', result.user.uid), {
+        void setDoc(doc(db, 'users', result.user.uid), {
           email: result.user.email,
           createdAt: new Date().toISOString(),
           lastLogin: new Date().toISOString(),
           authMethod: 'email'
-        });
+        }).catch(()=>console.warn('Profile sync unavailable'));
 
         // Trigger 3-Factor Authentication (Face Recognition)
-        showMessage('✅ Account created! Now setting up face recognition...', 'success');
+        showMessage('✅ Account created! Signed in.', 'success');
         setTimeout(() => showFaceRecognition(result.user), 1000);
 
       } catch (error) {
@@ -996,15 +977,15 @@
         const user = result.user;
 
         // Save user profile to Firestore
-        await setDoc(doc(db, 'users', user.uid), {
+        void setDoc(doc(db, 'users', user.uid), {
           phoneNumber: user.phoneNumber,
           createdAt: new Date().toISOString(),
           lastLogin: new Date().toISOString(),
           authMethod: 'phone'
-        }, { merge: true });
+        }, { merge: true }).catch(()=>console.warn('Profile sync unavailable'));
 
         // Trigger 3-Factor Authentication (Face Recognition)
-        showMessage('✅ OTP verified! Now verifying face...', 'success');
+        showMessage('✅ OTP verified! Signed in.', 'success');
         setTimeout(() => showFaceRecognition(user), 1000);
 
       } catch (error) {
@@ -1063,3 +1044,4 @@
   </script>
 </body>
 </html>
+
