@@ -756,7 +756,7 @@
                 </button>
                 <div class="user-menu">
                     <div class="user-avatar" id="userAvatar">U</div>
-                    <span id="userName">User</span>
+                    <span id="userName">User</span><button class="btn btn-secondary" id="signOut">Sign out</button>
                 </div>
             </div>
         </header>
@@ -981,97 +981,9 @@
     </div>
 
     <!-- Scripts -->
-    <script src="api-config.js"></script>
-    <script src="script.js"></script>
-    <script src="app.js"></script>
+    <script type="module" src="session.js"></script>
     <script src="test-utils.js"></script>
     
-    <!-- API Helper Functions -->
-    <script>
-        // Initialize API
-        const api = new APIConfig();
-        
-        // API Helper Functions
-        window.apiHelpers = {
-            async getTasks() {
-                const response = await fetch(api.getEndpoint('/tasks'), {
-                    method: 'GET',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    }
-                });
-                
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                
-                return await response.json();
-            },
-            
-            async createTask(taskData) {
-                const response = await fetch(api.getEndpoint('/tasks'), {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(taskData)
-                });
-                
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                
-                return await response.json();
-            },
-            
-            async updateTask(taskId, taskData) {
-                const response = await fetch(api.getEndpoint(`/tasks/${taskId}`), {
-                    method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(taskData)
-                });
-                
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                
-                return await response.json();
-            },
-            
-            async deleteTask(taskId) {
-                const response = await fetch(api.getEndpoint(`/tasks/${taskId}`), {
-                    method: 'DELETE',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    }
-                });
-                
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                
-                return await response.json();
-            }
-        };
-    </script>
-    
-    <!-- Authentication Check -->
-    <script>
-        // Check if user is authenticated (basic check for demo)
-        if (!sessionStorage.getItem('isLoggedIn') && !localStorage.getItem('skipAuth')) {
-            // For demo purposes, set a flag to skip auth
-            localStorage.setItem('skipAuth', 'true');
-            sessionStorage.setItem('isLoggedIn', 'true');
-            sessionStorage.setItem('currentUser', JSON.stringify({
-                id: 1,
-                username: 'demo',
-                email: 'demo@example.com'
-            }));
-        }
-    </script>
-    <script src="push-notifications.js"></script>
     
     <script>
         // Enhanced Dashboard Manager
@@ -1090,7 +1002,7 @@
                 this.updateStats();
                 
                 // Initialize push notifications
-                await this.initializePushNotifications();
+                await this.initializeBrowserNotifications();
                 
                 // Update every 30 seconds
                 setInterval(() => {
@@ -1111,7 +1023,7 @@
 
             loadUserData() {
                 // Load from localStorage or API
-                const userData = JSON.parse(localStorage.getItem('userData') || '{}');
+                const userData = {username:planner.name};
                 this.user = userData;
                 
                 const userName = userData.firstName || userData.username || 'User';
@@ -1167,6 +1079,8 @@
             }
 
             scheduleTaskNotifications() {
+                this.timers?.forEach(clearTimeout);
+                this.timers = [];
                 // Schedule notifications for upcoming tasks
                 this.tasks.forEach(task => {
                     if (task.due_at && !task.completed) {
@@ -1175,12 +1089,12 @@
                         const timeDiff = dueTime.getTime() - now.getTime();
                         
                         // Schedule notification 15 minutes before due time
-                        const notificationTime = timeDiff - (15 * 60 * 1000);
+                        const notificationTime = timeDiff > 900000 ? timeDiff-900000 : timeDiff;
                         
                         if (notificationTime > 0 && notificationTime < (24 * 60 * 60 * 1000)) { // Within 24 hours
-                            setTimeout(() => {
-                                this.sendTaskNotification(task);
-                            }, notificationTime);
+                            this.timers.push(setTimeout(() => {
+                            this.sendTaskNotification(task);
+                        }, notificationTime));
                         }
                     }
                 });
@@ -1189,7 +1103,7 @@
             sendTaskNotification(task) {
                 const title = '📋 Task Reminder';
                 const options = {
-                    body: `Task "${task.title || task.command}" is due in 15 minutes!`,
+                    body: `Task "${task.title || task.command}" is due at ${new Date(task.due_at).toLocaleTimeString()}.`,
                     icon: '/assets/logo.png',
                     badge: '/assets/logo.png',
                     tag: `task-${task.id}`,
@@ -1205,32 +1119,37 @@
                     this.pushNotifications.sendNotification(title, options);
                 } else if ('Notification' in window && Notification.permission === 'granted') {
                     // Fallback to browser notification
-                    new Notification(title, options);
+                    delete options.actions; new Notification(title, options);
                 }
             }
 
             async loadTasks() {
                 try {
-                    // Show loading
-                    document.getElementById('refreshSpinner').style.display = 'inline-block';
-                    
-                    // Load tasks from new API
-                    this.tasks = await window.apiHelpers.getTasks();
-                    
+                    this.tasks = await planner.load();
                     this.renderTasks();
                     this.updateStats();
-                    
+                    this.ready = true;
+                    this.scheduleTaskNotifications();
                 } catch (error) {
-                    console.error('Failed to load tasks:', error);
-                    
-                    // Fallback to localStorage
-                    this.tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+                    this.showNotification(error.message,'error');
+                }
+            }
+
+            async commit(tasks) {
+                if (!this.ready) {
+                    this.showNotification('Refresh your tasks before editing.', 'warning');
+                    return false;
+                }
+                try {
+                    this.tasks = await planner.save(tasks);
                     this.renderTasks();
                     this.updateStats();
-                    
-                    this.showNotification('Using offline data - some features may be limited', 'warning');
-                } finally {
-                    document.getElementById('refreshSpinner').style.display = 'none';
+                    this.scheduleTaskNotifications();
+                    return true;
+                } catch (error) {
+                    await this.loadTasks();
+                    this.showNotification(error.message,'error');
+                    return false;
                 }
             }
 
@@ -1243,13 +1162,13 @@
                 // Filter tasks
                 const todayTasks = this.tasks.filter(task => {
                     const taskDate = new Date(task.due_at || task.scheduledTime || task.time);
-                    return taskDate >= today && taskDate < tomorrow && !task.completed;
+                    return taskDate < tomorrow && !task.completed;
                 });
 
                 const upcomingTasks = this.tasks.filter(task => {
                     const taskDate = new Date(task.due_at || task.scheduledTime || task.time);
                     return taskDate >= tomorrow && !task.completed;
-                }).slice(0, 5); // Show only 5 upcoming tasks
+                });
 
                 // Render today's tasks
                 this.renderTaskList('todayTasks', todayTasks, 'No tasks for today. Add one below!');
@@ -1275,12 +1194,12 @@
                 }
 
                 container.innerHTML = tasks.map((task, index) => `
-                    <div class="task-item" data-task-id="${task.id || Math.random()}" data-task-index="${index}">
+                    <div class="task-item" data-task-id="${task.id || Math.random()}" data-task-index="${this.tasks.indexOf(task)}">
                         <div class="task-drag-handle" title="Drag to reorder">⋮⋮</div>
                         <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''} 
                                onchange="dashboard.toggleTask(${task.id || Math.random()})">
                         <div class="task-content">
-                            <div class="task-title">${task.title || task.command}</div>
+                            <div class="task-title">${planner.escape(task.title)}</div>
                             <div class="task-meta">
                                 ${this.formatTaskTime(task)} • 
                                 ${task.category || 'General'}
@@ -1293,11 +1212,11 @@
                             <button class="task-btn edit-btn" onclick="dashboard.editTask(${task.id || Math.random()})" title="Edit task">
                                 ✏️
                             </button>
-                            <button class="task-btn move-up-btn" onclick="dashboard.moveTask(${index}, ${index - 1})" 
+                            <button class="task-btn move-up-btn" onclick="dashboard.moveTask(${this.tasks.indexOf(task)}, ${this.tasks.indexOf(tasks[index-1])})" 
                                     ${index === 0 ? 'disabled' : ''} title="Move up">
                                 ↑
                             </button>
-                            <button class="task-btn move-down-btn" onclick="dashboard.moveTask(${index}, ${index + 1})" 
+                            <button class="task-btn move-down-btn" onclick="dashboard.moveTask(${this.tasks.indexOf(task)}, ${this.tasks.indexOf(tasks[index+1])})" 
                                     ${index === tasks.length - 1 ? 'disabled' : ''} title="Move down">
                                 ↓
                             </button>
@@ -1374,9 +1293,15 @@
             }
 
             calculateStreak() {
-                // Calculate consecutive days with completed tasks
-                // This is a simplified version
-                return Math.floor(Math.random() * 10) + 1; // Demo value
+                const days = new Set(this.tasks.filter(t=>t.completed).map(t=>new Date(t.completedAt).toDateString()));
+                const date = new Date();
+                if (!days.has(date.toDateString())) date.setDate(date.getDate()-1);
+                let count = 0;
+                while (days.has(date.toDateString())) {
+                    count++;
+                    date.setDate(date.getDate()-1);
+                }
+                return count;
             }
 
             setupEventListeners() {
@@ -1413,55 +1338,12 @@
                 document.getElementById('addTaskSpinner').style.display = 'inline-block';
 
                 try {
-                    const taskData = {
-                        command: title.trim(),  // Backend expects 'command' not 'title'
-                        description: description.trim(),
-                        priority: priority,
-                        time: dueDate ? new Date(dueDate).toLocaleTimeString('en-US', {hour12: false, hour: '2-digit', minute: '2-digit'}) : '09:00',
-                        deadline: dueDate ? dueDate : null,
-                        mood: 'focused',  // Default mood
-                        status: 'pending'
-                    };
-
-                    // Create task via API
-                    const result = await window.apiHelpers.createTask(taskData);
-                    
-                    if (result && result.id) {
-                        // Reset form
+                    const task = {id:Date.now(),title:title.trim(),description:description.trim(),
+                        priority,category:'other',completed:false,due_at:dueDate?new Date(dueDate).getTime():Date.now()};
+                    if(await this.commit([task,...this.tasks])) {
                         document.getElementById('quickAddForm').reset();
-
-                        // Refresh tasks from server
-                        await this.loadTasks();
-
-                        // Show success notification
                         this.showNotification('Task added successfully!', 'success');
-                    } else {
-                        throw new Error('Failed to create task - no ID returned');
                     }
-
-                } catch (error) {
-                    console.error('Failed to add task:', error);
-                    
-                    // Fallback: add to localStorage
-                    const newTask = {
-                        id: Date.now(),
-                        command: title.trim(),  // Use 'command' to match backend
-                        description: description.trim(),
-                        priority: priority,
-                        time: dueDate ? new Date(dueDate).toLocaleTimeString('en-US', {hour12: false, hour: '2-digit', minute: '2-digit'}) : '09:00',
-                        deadline: dueDate ? dueDate : null,
-                        createdAt: new Date().toISOString(),
-                        status: 'pending',
-                        mood: 'focused'
-                    };
-
-                    this.tasks.unshift(newTask);
-                    localStorage.setItem('tasks', JSON.stringify(this.tasks));
-                    
-                    this.renderTasks();
-                    this.updateStats();
-                    
-                    this.showNotification('Task added (offline mode)', 'warning');
                 } finally {
                     document.getElementById('addTaskSpinner').style.display = 'none';
                 }
@@ -1472,23 +1354,8 @@
                 if (!task) return;
 
                 task.completed = !task.completed;
-                task.completed_at = task.completed ? Date.now() : null;
-
-                // Update localStorage
-                localStorage.setItem('tasks', JSON.stringify(this.tasks));
-
-                // Try to update backend
-                try {
-                    await fetch(`/api/tasks/${taskId}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(task)
-                    });
-                } catch (error) {
-                    console.warn('Failed to sync to backend:', error);
-                }
-
-                // Refresh display
+                task.completedAt = task.completed ? Date.now() : null;
+                if (!await this.commit(this.tasks)) return;
                 this.renderTasks();
                 this.updateStats();
 
@@ -1502,19 +1369,7 @@
                     return;
                 }
 
-                this.tasks = this.tasks.filter(t => t.id !== taskId);
-                localStorage.setItem('tasks', JSON.stringify(this.tasks));
-
-                try {
-                    await fetch(`/api/tasks/${taskId}`, {
-                        method: 'DELETE'
-                    });
-                } catch (error) {
-                    console.warn('Failed to sync deletion to backend:', error);
-                }
-
-                this.renderTasks();
-                this.updateStats();
+                if (!await this.commit(this.tasks.filter(t=>t.id!==taskId))) return;
                 this.showNotification('Task deleted successfully!', 'success');
             }
 
@@ -1530,7 +1385,7 @@
 
                 if (task.due_at) {
                     const dueDate = new Date(task.due_at);
-                    document.getElementById('editTaskDate').value = dueDate.toISOString().split('T')[0];
+                    document.getElementById('editTaskDate').value = new Date(dueDate.getTime()-dueDate.getTimezoneOffset()*60000).toISOString().split('T')[0];
                     document.getElementById('editTaskTime').value = dueDate.toTimeString().slice(0, 5);
                 } else {
                     document.getElementById('editTaskDate').value = '';
@@ -1567,22 +1422,10 @@
                     const dueDate = new Date(`${date}T${time || '09:00'}`);
                     task.due_at = dueDate.getTime();
                 } else {
-                    task.due_at = null;
+                    task.due_at = Date.now();
                 }
 
-                // Save to localStorage
-                localStorage.setItem('tasks', JSON.stringify(this.tasks));
-
-                // Try to sync to backend
-                try {
-                    await fetch(`/api/tasks/${taskId}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(task)
-                    });
-                } catch (error) {
-                    console.warn('Failed to sync update to backend:', error);
-                }
+                if (!await this.commit(this.tasks)) return;
 
                 this.closeEditModal();
                 this.renderTasks();
@@ -1596,12 +1439,13 @@
                 const [movedTask] = this.tasks.splice(fromIndex, 1);
                 this.tasks.splice(toIndex, 0, movedTask);
 
-                localStorage.setItem('tasks', JSON.stringify(this.tasks));
-                this.renderTasks();
-                this.showNotification('Task moved successfully!', 'success');
+                this.commit(this.tasks);
             }
 
             initializeDragAndDrop(container) {
+                container.querySelectorAll('.task-drag-handle').forEach(h=>h.draggable=true);
+                if(container.dataset.bound) return;
+                container.dataset.bound = '1';
                 let draggedElement = null;
                 let draggedIndex = null;
 
@@ -1726,24 +1570,7 @@
             }
         }
 
-        // Authentication check function
-        function checkAuthentication() {
-            const token = localStorage.getItem('authToken');
-            if (!token) {
-                // Redirect to login if not authenticated
-                window.location.href = 'login.html';
-                return false;
-            }
-            return true;
-        }
-
-        // Initialize theme on load
-        document.addEventListener('DOMContentLoaded', () => {
-            // Check authentication first
-            if (!checkAuthentication()) {
-                return; // Stop execution if not authenticated
-            }
-
+        window.startPlanner = () => {
             initializeTheme();
             
             // Set up theme toggle button
@@ -1754,45 +1581,7 @@
 
             // Initialize dashboard only if authenticated
             initializeDashboard();
-        });
-
-        // Test function for task creation
-        async function testTaskCreation() {
-            console.log('🧪 Testing task creation...');
-            
-            try {
-                const testTaskData = {
-                    command: 'Test Task from Dashboard',
-                    description: 'This is a test task created via the dashboard test button',
-                    priority: 'High',
-                    time: '15:30',
-                    mood: 'excited',
-                    status: 'pending'
-                };
-
-                console.log('📤 Sending task data:', testTaskData);
-                
-                const result = await window.apiHelpers.createTask(testTaskData);
-                console.log('📥 Received result:', result);
-                
-                if (result && result.id) {
-                    console.log('✅ Task created successfully!');
-                    alert('✅ Test task created successfully! Check the console for details.');
-                    
-                    // Refresh the dashboard
-                    if (window.dashboard) {
-                        await window.dashboard.loadTasks();
-                    }
-                } else {
-                    console.error('❌ No ID in result:', result);
-                    alert('❌ Test failed - no task ID returned');
-                }
-                
-            } catch (error) {
-                console.error('❌ Test task creation failed:', error);
-                alert('❌ Test failed: ' + error.message);
-            }
-        }
+        };
     </script>
 </body>
 </html>
